@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.10.0.schema.json
+
+PackageIdentifier: eddyhack84.TelemetraHUD
+PackageVersion: 0.1.0
+PackageLocale: it-IT
+ShortDescription: Overlay leggero di telemetria hardware e FPS in tempo reale per Windows 10/11, senza iniezione di DLL.
+Description: |-
+  Telemetra HUD è un overlay sempre in primo piano per gaming e benchmark: FPS, 1%/0.1% low e frametime
+  (via ETW, come PresentMon, senza iniezione), più sensori di GPU, CPU, RAM e ventole (LibreHardwareMonitorLib).
+  Gira come amministratore. Per le temperature CPU e le ventole della scheda madre installa anche PawnIO
+  (winget install namazso.PawnIO).
+ManifestType: locale
+ManifestVersion: 1.10.0

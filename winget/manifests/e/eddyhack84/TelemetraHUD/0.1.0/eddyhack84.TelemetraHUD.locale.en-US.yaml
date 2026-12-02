@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+
+PackageIdentifier: eddyhack84.TelemetraHUD
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: eddyhack84
+PublisherUrl: https://github.com/eddyhack84
+PublisherSupportUrl: https://github.com/eddyhack84/TelemetraHUD/issues
+PackageName: Telemetra HUD
+PackageUrl: https://github.com/eddyhack84/TelemetraHUD
+License: MIT
+LicenseUrl: https://github.com/eddyhack84/TelemetraHUD/blob/main/LICENSE
+ShortDescription: Lightweight real-time hardware and FPS overlay for Windows 10/11, without DLL injection.
+Description: |-
+  Telemetra HUD is an always-on-top overlay for gaming and benchmarks: FPS, 1%/0.1% lows and frametime
+  (via ETW, like PresentMon, no injection), plus GPU, CPU, RAM and fan sensors (LibreHardwareMonitorLib).
+  It runs as administrator. For CPU temperatures and motherboard fans also install PawnIO
+  (winget install namazso.PawnIO).
+Moniker: telemetrahud
+Tags:
+- benchmark
+- fps
+- gaming
+- hardware-monitor
+- overlay
+- sensors
+- telemetry
+ReleaseNotesUrl: https://github.com/eddyhack84/TelemetraHUD/releases/tag/v0.1.0
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

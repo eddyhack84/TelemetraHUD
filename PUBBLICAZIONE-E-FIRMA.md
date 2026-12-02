@@ -1,84 +1,110 @@
-# Pubblicare Telemetra HUD e firmarlo gratis con SignPath Foundation
+# Pubblicare Telemetra HUD
 
-SignPath Foundation firma gratuitamente i progetti open source. Il certificato è intestato a
-"SignPath Foundation", che comparirà come editore dell'app. In cambio il codice deve essere
-pubblico e ogni build firmata deve essere compilata da GitHub Actions a partire dal repository.
-Il repository è già preparato: licenza MIT, avvisi di terze parti, pipeline in
-`.github/workflows/release.yml`, configurazione di firma in `.signpath/`, sezioni
-"Code signing policy" e "Privacy" nel README.
+Stato a dicembre 2026: la richiesta a **SignPath Foundation è stata respinta** perché il progetto
+non ha ancora abbastanza visibilità pubblica (stelle, fork, discussioni esterne). Si può
+ripresentare più avanti. Nel frattempo le release escono **non firmate** e vengono distribuite
+gratuitamente così:
 
-## Cosa chiede SignPath Foundation (in sintesi, da signpath.org/terms)
+1. **GitHub Releases**: zip + `SHA256SUMS.txt`, creati da GitHub Actions a ogni tag.
+2. **winget**: `winget install eddyhack84.TelemetraHUD`. I file installati da winget non hanno il
+   marchio "scaricato da Internet", quindi di norma SmartScreen non mostra l'avviso.
+3. **Istruzioni nel README** per sbloccare lo zip e per i casi che restano (UAC "Autore
+   sconosciuto", Smart App Control).
 
-- Licenza open source approvata OSI per tutto il progetto, nessun componente proprietario. Le DLL
-  Microsoft non open source del pacchetto ETW sono già escluse dalla build.
-- Progetto **mantenuto** e **già pubblicato** nella forma da firmare, con le funzioni descritte
-  nella pagina di download.
-- Autenticazione a due fattori (MFA) su GitHub e su SignPath per tutti i membri.
-- Ogni firma va approvata a mano da un membro del team.
-- Nessuna funzione per aggirare le protezioni del sistema. Le modifiche al sistema (curve
-  ventole) vanno annunciate con avvisi: già fatto.
-- L'accettazione non è garantita e i tempi di revisione non sono dichiarati.
+## Nuova release
 
-## Passi
-
-### 1. Strumenti e account
-1. Installa Git: `winget install Git.Git` (poi riapri il terminale).
-2. Crea un account su https://github.com (se non ce l'hai) e **attiva l'autenticazione a due
-   fattori** (Settings → Password and authentication).
-
-### 2. Pubblica il codice
-1. Su GitHub crea un repository **pubblico** vuoto, ad esempio `TelemetraHUD`.
-2. Nella cartella del progetto:
+1. Aggiorna `<Version>` in `TelemetraHUD.csproj`, poi commit e push.
+2. Crea il tag (deve coincidere con la versione):
    ```powershell
-   cd C:\TelemetraHUD
-   git init -b main
-   git add .
-   git commit -m "Telemetra HUD 0.1.0"
-   git remote add origin https://github.com/<tuo-utente>/TelemetraHUD.git
-   git push -u origin main
+   git tag v0.1.1
+   git push origin v0.1.1
    ```
-   `config.json`, `bin`, `obj` e `publish` sono esclusi da `.gitignore`. Prima del push controlla
-   con `git status` che non ci siano file personali.
+   GitHub Actions compila e pubblica la release (tab *Actions* per seguire la build).
+3. Genera i manifest winget della nuova versione:
+   ```powershell
+   .\tools\winget-manifest.ps1 -Version 0.1.1
+   ```
+   Lo script scarica lo zip della release, calcola lo SHA256, scrive i file in
+   `winget\manifests\e\eddyhack84\TelemetraHUD\0.1.1\` e li valida con `winget validate`.
+4. Inviali a winget (sezione successiva).
+5. (Consigliato) Invia l'exe a Microsoft come software tuo, così Defender non lo scambia per
+   malware: https://www.microsoft.com/wdsi/filesubmission → *Software developer* → allega
+   `TelemetraHUD.exe` e spiega che è il tuo progetto open source.
 
-### 3. Prima release (non firmata)
+## Inviare il pacchetto a winget
+
+I manifest vanno proposti con una pull request al repository `microsoft/winget-pkgs`. I bot di
+Microsoft li validano, installano il pacchetto in una macchina di prova e lo analizzano con
+l'antivirus. Poi un moderatore lo approva, di solito in qualche giorno.
+
+**Prima volta (interfaccia web, nessuno strumento da installare):**
+1. Apri https://github.com/microsoft/winget-pkgs e premi **Fork**.
+2. Nel tuo fork vai su *Add file* → *Upload files*, entra nel percorso
+   `manifests/e/eddyhack84/TelemetraHUD/0.1.0/` (scrivilo nel nome del file o crea le cartelle)
+   e carica i 4 file `.yaml` di `winget\manifests\e\eddyhack84\TelemetraHUD\0.1.0\`.
+3. Fai commit su un nuovo branch e apri la pull request verso `microsoft/winget-pkgs`.
+   Compila la checklist del modello della PR.
+4. Segui i commenti dei bot: se trovano un problema scrivono cosa correggere.
+
+**Con lo strumento ufficiale (comodo dalla seconda versione in poi):**
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+winget install Microsoft.WingetCreate
+wingetcreate submit --token <token GitHub> winget\manifests\e\eddyhack84\TelemetraHUD\0.1.1
 ```
-GitHub Actions compila e crea la release con `TelemetraHUD-0.1.0-win-x64-non-firmato.zip`
-(tab *Actions* per seguire la build, tab *Releases* per il risultato). Questa release serve
-come "progetto già pubblicato" per SignPath. Sul tuo PC Smart App Control la bloccherà ancora.
+Il token si crea su GitHub → Settings → Developer settings → Personal access tokens, con il
+permesso `public_repo`. In alternativa `wingetcreate update eddyhack84.TelemetraHUD --version 0.1.1
+--urls <url dello zip> --submit` fa tutto da solo partendo dalla versione già pubblicata.
 
-### 4. Richiesta a SignPath Foundation
-1. Vai su https://signpath.org/apply e compila la richiesta con il link al repository.
-2. Se accettano, ti creano un'organizzazione su SignPath.io. Lì:
-   - collega GitHub come *trusted build system*;
-   - crea il progetto e incolla `.signpath/artifact-configuration.xml` come artifact configuration,
-     verificandone la sintassi con la loro documentazione;
-   - crea una signing policy di rilascio (ad esempio `release-signing`) con approvazione manuale;
-   - genera un API token.
+**Provare il pacchetto in locale prima dell'invio** (una tantum, da terminale amministratore):
+```powershell
+winget settings --enable LocalManifestFiles
+winget install --manifest winget\manifests\e\eddyhack84\TelemetraHUD\0.1.0
+```
+
+Note sul pacchetto:
+- È di tipo *zip + portable*: winget estrae lo zip in `%LOCALAPPDATA%\Microsoft\WinGet\Packages`
+  e aggiunge la cartella al PATH (`ArchiveBinariesDependOnPath`), perché l'exe ha bisogno delle
+  DLL accanto. Si avvia scrivendo `TelemetraHUD` in un nuovo terminale o in *Esegui*.
+- Non crea collegamenti nel menu Start. Le impostazioni finiscono in `config.json` nella cartella
+  del pacchetto.
+- Il nome dello zip contiene `-non-firmato`: va bene, l'URL nel manifest è quello esatto.
+
+## Più visibilità (per ripresentare la domanda a SignPath)
+
+SignPath cerca segnali esterni: stelle e fork su GitHub, contributori, articoli, discussioni
+indipendenti (Reddit, forum, YouTube), attività costante. Idee:
+- un post con screenshot o un breve video nelle community di hardware, benchmark e sim racing;
+- release regolari con note chiare;
+- rispondere alle issue.
+
+## Firma con SignPath Foundation (quando ti approveranno)
+
+Il repository è già pronto: licenza MIT, avvisi di terze parti, configurazione in `.signpath/` e
+passo di firma nel workflow, che resta saltato finché le variabili non sono impostate.
+SignPath chiede anche: MFA su GitHub e SignPath, approvazione manuale di ogni firma, nessuna
+funzione per aggirare le protezioni del sistema.
+
+1. Ripresenta la domanda su https://signpath.org/apply.
+2. Se accettano, su SignPath.io: collega GitHub come *trusted build system*, crea il progetto con
+   `.signpath/artifact-configuration.xml`, crea una signing policy con approvazione manuale
+   (es. `release-signing`) e genera un API token.
 3. Sul repository GitHub, in Settings → Secrets and variables → Actions:
    - **Secret**: `SIGNPATH_API_TOKEN`
    - **Variables**: `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`,
      `SIGNPATH_SIGNING_POLICY_SLUG`, `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`
+4. Rimetti nel README la sezione "Code signing policy" richiesta da SignPath:
+   ```markdown
+   ## Code signing policy
 
-### 5. Release firmata
-```powershell
-git tag v0.1.1
-git push origin v0.1.1
-```
-La build si ferma in attesa: approva la richiesta di firma su SignPath.io (hai un'ora). La release
-conterrà `TelemetraHUD-0.1.1-win-x64.zip` con `TelemetraHUD.exe` e `TelemetraHUD.dll` firmati.
-Scaricalo, estrailo e avvialo.
+   Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+   [SignPath Foundation](https://signpath.org).
 
-## Note
+   - Committers and reviewers: [membri del repository](../../graphs/contributors)
+   - Approvers: il proprietario del repository
+   ```
+5. A ogni tag la build si ferma in attesa: approva la firma su SignPath.io entro un'ora. La
+   release conterrà `TelemetraHUD-<versione>-win-x64.zip` firmato (senza `-non-firmato`), e
+   `tools\winget-manifest.ps1` sceglierà automaticamente quello.
 
-- Smart App Control lascia partire le app firmate con un certificato valido di un'autorità
-  riconosciuta, che è il caso dei certificati SignPath Foundation. Il primo avvio dirà comunque
-  se funziona davvero sul tuo PC. SmartScreen può mostrare un avviso finché il file non ha
-  accumulato reputazione.
-- Ogni nuova versione: aggiorna `<Version>` in `TelemetraHUD.csproj` (è anche il numero del tag),
-  fai commit e push, crea il tag.
-- Nel frattempo puoi provare l'app su un PC **senza** Smart App Control (quasi tutti quelli
-  aggiornati da Windows 10) con lo zip non firmato della release, oppure con
-  `publish\TelemetraHUD-portable.zip`.
+Con l'exe firmato Smart App Control lo lascia partire e SmartScreen smette di avvisare man mano che
+il certificato accumula reputazione.

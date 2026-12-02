@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: eddyhack84.TelemetraHUD
+PackageVersion: 0.1.0
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: TelemetraHUD.exe
+# L'exe ha bisogno delle DLL accanto: winget aggiunge la cartella al PATH invece di creare un link.
+ArchiveBinariesDependOnPath: true
+MinimumOSVersion: 10.0.17763.0
+ReleaseDate: 2026-12-02
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/eddyhack84/TelemetraHUD/releases/download/v0.1.0/TelemetraHUD-0.1.0-win-x64-non-firmato.zip
+  InstallerSha256: DDCA378027071187FE9592C9BDF8AD2B4654D4022520CA3E982EB474F67A8AD3
+ManifestType: installer
+ManifestVersion: 1.10.0

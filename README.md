@@ -5,20 +5,38 @@ frametime, GPU, CPU, RAM e ventole in un **unico processo leggero**, **senza ini
 
 ## Download
 
-Scarica lo zip dalla pagina **Releases** del repository, estrailo e avvia `TelemetraHUD.exe`
-(chiede i privilegi di amministratore). Per le temperature CPU e le ventole della scheda madre
+**Con winget (consigliato):**
+
+```powershell
+winget install eddyhack84.TelemetraHUD
+```
+
+Poi avvialo scrivendo `TelemetraHUD` in un nuovo terminale o in *Esegui* (`Win+R`).
+Si aggiorna con `winget upgrade eddyhack84.TelemetraHUD`.
+
+**Oppure con lo zip:** scaricalo dalla pagina **Releases**, poi **prima di estrarlo**:
+clic destro sullo zip → *Proprietà* → spunta **Sblocca** → *OK* (in PowerShell:
+`Unblock-File .\TelemetraHUD-*.zip`). Estrailo e avvia `TelemetraHUD.exe`.
+
+L'app chiede i privilegi di amministratore. Per le temperature CPU e le ventole della scheda madre
 installa anche il driver PawnIO: `winget install namazso.PawnIO`.
 
-## Code signing policy
+### Perché Windows mostra un avviso
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+Telemetra HUD per ora **non è firmato digitalmente**: un certificato di firma del codice è a
+pagamento e il progetto è gratuito. Di conseguenza:
 
-- Committers and reviewers: [membri del repository](../../graphs/contributors)
-- Approvers: il proprietario del repository
+- **"Windows ha protetto il PC"** (SmartScreen) compare se avvii un exe estratto da uno zip
+  scaricato col browser. Con winget, o sbloccando lo zip come sopra, non compare. Se compare:
+  *Ulteriori informazioni* → *Esegui comunque*.
+- Il controllo dell'account utente (UAC) mostra **"Autore: sconosciuto"**: è normale per un
+  programma non firmato che chiede l'amministratore.
+- Con **Smart App Control** attivo l'avvio viene bloccato: vedi
+  [la sezione dedicata](#smart-app-control--criterio-di-controllo-dellapplicazione).
 
-Ogni release firmata viene compilata da GitHub Actions a partire da questo repository
-([workflow](.github/workflows/release.yml)) e firmata solo dopo l'approvazione manuale di un approver.
+Ogni release è compilata da GitHub Actions a partire da questo repository
+([workflow](.github/workflows/release.yml)). Accanto allo zip c'è `SHA256SUMS.txt`: puoi
+confrontarlo con `Get-FileHash .\TelemetraHUD-*.zip`.
 
 ## Privacy
 
@@ -280,9 +298,10 @@ In questo modo i driver D3D non vengono caricati nel processo, e su sistemi ibri
 ## Smart App Control / "criterio di controllo dell'applicazione"
 Se Windows blocca l'avvio con *"Un criterio di controllo dell'applicazione ha bloccato il file"*,
 è attivo **Smart App Control**, che blocca gli eseguibili non firmati e senza reputazione.
-Soluzioni, in ordine di preferenza:
-1. **Firmare l'eseguibile** con un certificato di code signing (es. Azure Trusted Signing o un
-   certificato OV/EV) tramite `signtool sign`.
+Le release di Telemetra HUD per ora non sono firmate. Soluzioni:
+1. Avviare la DLL con il runtime .NET 8, che è firmato da Microsoft: installa
+   `winget install Microsoft.DotNet.DesktopRuntime.8`, poi da un terminale **come amministratore**
+   nella cartella dell'app esegui `dotnet TelemetraHUD.dll`.
 2. Avviarlo dal terminale integrato di Visual Studio / VS Code aperto come amministratore
    (`dotnet run -c Release`), per lo sviluppo.
 3. Disattivare Smart App Control (Sicurezza di Windows → Controllo app e browser). **Attenzione:**

@@ -73,16 +73,24 @@ jobs:
           Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES.md $src
           $suffix = if (Test-Path signed) { '' } else { '-non-firmato' }
           Compress-Archive -Path "$src/*" -DestinationPath "TelemetraHUD-${{ env.VERSION }}-win-x64$suffix.zip"
-          Get-ChildItem *.zip | Format-Table Name, Length
+          # Checksum per chi scarica lo zip e per il manifest winget.
+          Get-ChildItem *.zip | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash)  $($_.Name)" } |
+            Set-Content SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
 
       - name: Release GitHub
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: TelemetraHUD-*.zip
+          files: |
+            TelemetraHUD-*.zip
+            SHA256SUMS.txt
           body: |
             Overlay di monitoraggio hardware e FPS per Windows 10/11 (x64).
-            Estrai lo zip e avvia `TelemetraHUD.exe` (chiede i privilegi di amministratore).
+
+            **Installazione:** `winget install eddyhack84.TelemetraHUD` (il pacchetto winget si aggiorna qualche giorno dopo la release).
+            Oppure scarica lo zip, **prima di estrarlo** clic destro → Proprietà → spunta *Sblocca*, poi avvia `TelemetraHUD.exe` (chiede i privilegi di amministratore).
             Per temperature CPU e ventole della scheda madre installa anche PawnIO: `winget install namazso.PawnIO`.
 
-            Code signing policy: vedi README.
+            L'eseguibile non è firmato digitalmente: Windows può mostrare un avviso. Vedi il README, sezione "Perché Windows mostra un avviso".
+            Checksum SHA256 in `SHA256SUMS.txt`.
