@@ -289,7 +289,7 @@ Verificato su ASUS G634JZR (i9-14900HX, RTX 4080 Laptop + Intel UHD, Windows 11)
 | Finestra impostazioni e selettore sensori | compilati, **da provare a mano** |
 | Curve ASUS via ATKACPI: lettura, scrittura (esito 1, RPM cambiati in ~3 s), ripristino modalità | OK (test diretto sul firmware) |
 | Editor curve, controllo software LHM, stili widget, temi e selettore colori, zoom/posizione dal vivo | compilati (0 errori, 0 avvisi), **da provare a mano** (build bloccate da Smart App Control) |
-| Avvio di `TelemetraHUD.exe` con Smart App Control attivo | Bloccato (exe non firmato); `dotnet TelemetraHUD.dll` funziona |
+| Avvio di `TelemetraHUD.exe` con Smart App Control attivo | Bloccato (exe e DLL non firmati, anche tramite `dotnet TelemetraHUD.dll`) |
 
 La memoria è contenuta grazie al rendering WPF in modalità software (`RenderMode.SoftwareOnly`).
 In questo modo i driver D3D non vengono caricati nel processo, e su sistemi ibridi valevano
@@ -298,14 +298,14 @@ In questo modo i driver D3D non vengono caricati nel processo, e su sistemi ibri
 ## Smart App Control / "criterio di controllo dell'applicazione"
 Se Windows blocca l'avvio con *"Un criterio di controllo dell'applicazione ha bloccato il file"*,
 è attivo **Smart App Control**, che blocca gli eseguibili non firmati e senza reputazione.
-Le release di Telemetra HUD per ora non sono firmate. Soluzioni:
-1. Avviare la DLL con il runtime .NET 8, che è firmato da Microsoft: installa
-   `winget install Microsoft.DotNet.DesktopRuntime.8`, poi da un terminale **come amministratore**
-   nella cartella dell'app esegui `dotnet TelemetraHUD.dll`.
-2. Avviarlo dal terminale integrato di Visual Studio / VS Code aperto come amministratore
-   (`dotnet run -c Release`), per lo sviluppo.
-3. Disattivare Smart App Control (Sicurezza di Windows → Controllo app e browser). **Attenzione:**
-   una volta disattivato non si può riattivare senza reinstallare Windows.
+Le release di Telemetra HUD per ora non sono firmate, e Smart App Control blocca anche le DLL non
+firmate: avviarle con `dotnet TelemetraHUD.dll` non aggira il blocco. Soluzioni:
+1. Usare Telemetra HUD su un PC senza Smart App Control: è spento su quasi tutti i PC aggiornati
+   da Windows 10 o dove è stato disattivato.
+2. Disattivare Smart App Control (Sicurezza di Windows → Controllo app e browser). **Attenzione:**
+   nelle versioni meno recenti di Windows 11, una volta disattivato non si può riattivare senza
+   reinstallare Windows. Controlla che nella pagina ci sia l'interruttore per riattivarlo.
+3. Aspettare una release firmata.
 
 ## Limiti noti
 - **Fullscreen esclusivo legacy** (alcuni titoli D3D9/D3D11 vecchi): nessuna finestra esterna può

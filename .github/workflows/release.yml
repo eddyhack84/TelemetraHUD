@@ -38,10 +38,12 @@ jobs:
 
       # Cartella self-contained (nessun runtime da installare). Niente single-file: estrarrebbe DLL
       # native in una cartella temporanea a ogni avvio, che Smart App Control potrebbe bloccare.
+      # Niente ReadyToRun: ricompila le DLL dei pacchetti NuGet (System.Text.Json,
+      # Microsoft.Extensions.*, TraceEvent...) e cancella la loro firma Microsoft.
       - name: Publish
         run: >
           dotnet publish TelemetraHUD.csproj -c Release -r win-x64 --self-contained true
-          -p:PublishReadyToRun=true -p:Version=${{ env.VERSION }} -o out
+          -p:Version=${{ env.VERSION }} -o out
 
       - name: Upload build (non firmata)
         id: upload
