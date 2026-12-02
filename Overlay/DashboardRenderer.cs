@@ -16,6 +16,18 @@ public sealed record DashboardFrame(
     HudSettings Cfg, SensorSnapshot? Hw, FrameMetrics? Fm,
     string? SensorStatus, string? FpsStatus, MetricHistory History);
 
+/// <summary>Dove finiscono le card: la colonna principale o la finestra di un modulo separato.</summary>
+public interface IDashboardHosts
+{
+    Panel MainHost { get; }
+    /// <summary>Inizio ricostruzione: svuota tutti i contenitori.</summary>
+    void BeginRebuild();
+    /// <summary>Contenitore del modulo separato di questo widget (creato se serve).</summary>
+    Panel ModuleHost(WidgetConfig w);
+    /// <summary>Fine ricostruzione: chiude i moduli non più usati e mostra quelli nuovi.</summary>
+    void EndRebuild();
+}
+
 /// <summary>
 /// Layout "Dashboard": card (widget) nell'ordine scelto dall'utente, ognuna in stile Grafica,
 /// Compatta o Solo testo. Le card vengono ricostruite solo quando cambia la struttura (widget, stili,
@@ -24,8 +36,9 @@ public sealed record DashboardFrame(
 /// </summary>
 public sealed class DashboardRenderer
 {
-    private readonly Panel _host;
+    private readonly IDashboardHosts _hosts;
     private readonly List<Card> _cards = new();
+    private ThemeSettings _theme = new();
     private readonly List<IAnimated> _animated = new();
     private readonly DispatcherTimer _anim;
     private readonly Stopwatch _clock = new();
@@ -36,9 +49,9 @@ public sealed class DashboardRenderer
     private bool _animate = true;
     private int _fps = 30;
 
-    public DashboardRenderer(Panel host, HudPalette palette)
+    public DashboardRenderer(IDashboardHosts hosts, HudPalette palette)
     {
-        _host = host;
+        _hosts = hosts;
         _palette = palette;
         _anim = new DispatcherTimer(DispatcherPriority.Render);
         _anim.Tick += (_, _) => AnimationTick();
@@ -47,6 +60,7 @@ public sealed class DashboardRenderer
     public void Configure(HudPalette palette, HudSettings cfg)
     {
         _palette = palette;
+        _theme = cfg.Theme;
         _animate = cfg.Animations;
         _fps = cfg.AnimationFps;
         _anim.Interval = TimeSpan.FromMilliseconds(1000.0 / _fps);
@@ -112,7 +126,7 @@ public sealed class DashboardRenderer
                 WidgetKind.CoreLoads => $"{f.Hw?.Cpu?.CoreLoads.Length ?? 0}",
                 _ => "",
             };
-            parts.Add($"{(int)w.Kind}.{(int)w.Style}.{(w.ShowTitle ? 1 : 0)}.{string.Join(",", w.Hidden)}.{data}");
+            parts.Add($"{(int)w.Kind}.{(int)w.Style}.{(w.ShowTitle ? 1 : 0)}.{(w.Detached ? 1 : 0)}.{string.Join(",", w.Hidden)}.{data}");
         }
         parts.Add(f.Hw == null ? "nohw" : f.SensorStatus != null ? "st" : "");
         return string.Join("|", parts);
@@ -128,13 +142,14 @@ public sealed class DashboardRenderer
 
     private void Rebuild(DashboardFrame f)
     {
-        _host.Children.Clear();
+        _hosts.BeginRebuild();
         _cards.Clear();
         _animated.Clear();
-        var p = _palette;
 
         foreach (var w in f.Cfg.Widgets.Where(w => w.Enabled))
         {
+            // Colori propri del widget sopra quelli del tema.
+            var p = w.Colors is { IsEmpty: false } ? HudPalette.From(w.Colors.Over(_theme)) : _palette;
             Card? card = w.Kind switch
             {
                 WidgetKind.Fps => new FpsCard(p, w, f),
@@ -150,15 +165,17 @@ public sealed class DashboardRenderer
             if (card == null) continue;
             _cards.Add(card);
             _animated.AddRange(card.Animated);
-            _host.Children.Add(card.Root);
+            card.Root.Tag = w.Kind; // per riconoscere il widget al doppio clic
+            (w.Detached ? _hosts.ModuleHost(w) : _hosts.MainHost).Children.Add(card.Root);
         }
 
         if (f.Hw == null || f.SensorStatus != null)
         {
-            var st = new StatusCard(p);
+            var st = new StatusCard(_palette);
             _cards.Add(st);
-            _host.Children.Add(st.Root);
+            _hosts.MainHost.Children.Add(st.Root);
         }
+        _hosts.EndRebuild();
     }
 
     // ====================================================================== base card

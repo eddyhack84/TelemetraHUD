@@ -92,6 +92,26 @@ public partial class App : Application, ITrayActions, IOverlayLive
         _overlay = new OverlayWindow(_cfg);
         _overlay.PositionCommitted += OnPositionCommitted;
         _overlay.ZoomRequested += delta => PreviewScale(_cfg.Scale + delta);
+        _overlay.OpacityRequested += delta => PreviewOpacity(_cfg.OverlayOpacity + delta);
+        _overlay.BackgroundOpacityRequested += delta => PreviewBackgroundOpacity(_cfg.Theme.BackgroundOpacity + delta);
+        _overlay.DetachRequested += (kind, left, top) => SetDetached(new[] { kind }, true, new Point(left, top));
+        _overlay.AttachRequested += kind => SetDetached(new[] { kind }, false, null);
+        _overlay.ModuleZoomRequested += (kind, delta) =>
+        {
+            var w = _cfg.Widgets.FirstOrDefault(x => x.Kind == kind);
+            if (w != null) SetWidgetScale(kind, w.Scale + delta);
+        };
+        _overlay.ModulesMoved += moved =>
+        {
+            foreach (var (kind, left, top) in moved)
+            {
+                var w = _cfg.Widgets.FirstOrDefault(x => x.Kind == kind);
+                if (w == null) continue;
+                w.Left = Math.Round(left, 1);
+                w.Top = Math.Round(top, 1);
+            }
+            SettingsStore.Save(_cfg);
+        };
         if (_cfg.StartVisible) _overlay.Show();
         else _overlay.EnsureCreated();
 
@@ -189,6 +209,14 @@ public partial class App : Application, ITrayActions, IOverlayLive
         Bind(_cfg.Hotkeys.CycleLayout, CycleLayout);
         Bind(_cfg.Hotkeys.ZoomIn, () => PreviewScale(_cfg.Scale + HudSettings.ScaleStep));
         Bind(_cfg.Hotkeys.ZoomOut, () => PreviewScale(_cfg.Scale - HudSettings.ScaleStep));
+        BindRepeat(_cfg.Hotkeys.OpacityUp, () => OpacityHotkey(+1));
+        BindRepeat(_cfg.Hotkeys.OpacityDown, () => OpacityHotkey(-1));
+
+        void BindRepeat(string gesture, Action action)
+        {
+            if (string.IsNullOrWhiteSpace(gesture)) return;
+            if (!_hotkeys.Register(gesture, action, repeat: true)) failed.Add(gesture);
+        }
 
         if (failed.Count > 0)
             _tray?.Notify("Hotkey non registrate", $"{string.Join(", ", failed)}: non valide o già usate da un'altra app.", warning: true);
@@ -207,6 +235,7 @@ public partial class App : Application, ITrayActions, IOverlayLive
         // Con la finestra impostazioni aperta le hotkey restano sospese (servono per catturare i tasti).
         if (_settingsWindow == null) RegisterHotkeys();
         Tick();
+        LiveChanged?.Invoke(); // es. "Ripristina default": allinea gli slider dal vivo
     }
 
     private void OnPositionCommitted(double left, double top)
@@ -235,6 +264,112 @@ public partial class App : Application, ITrayActions, IOverlayLive
         SettingsStore.Save(_cfg);
         Tick();
         LiveChanged?.Invoke();
+    }
+
+    /// <summary>Opacità dell'overlay applicata subito, con dissolvenza; il salvataggio su disco è ritardato.</summary>
+    public void PreviewOpacity(double opacity)
+    {
+        opacity = Math.Round(Math.Clamp(opacity, HudSettings.MinOpacity, 1.0), 2);
+        if (Math.Abs(opacity - _cfg.OverlayOpacity) < 0.001) return;
+        _cfg.OverlayOpacity = opacity;
+        _overlay?.ApplyOpacity(_cfg);
+        SaveSoon();
+        LiveChanged?.Invoke();
+    }
+
+    /// <summary>Opacità del solo sfondo (il testo resta pieno), applicata subito.</summary>
+    public void PreviewBackgroundOpacity(double opacity)
+    {
+        opacity = Math.Round(Math.Clamp(opacity, 0.0, 1.0), 2);
+        if (Math.Abs(opacity - _cfg.Theme.BackgroundOpacity) < 0.001) return;
+        _cfg.Theme.BackgroundOpacity = opacity;
+        _overlay?.ApplyOpacity(_cfg);
+        SaveSoon();
+        LiveChanged?.Invoke();
+    }
+
+    public IReadOnlyList<WidgetConfig> CurrentWidgets => _cfg.Widgets;
+
+    public void SetWidgetDetached(WidgetKind kind, bool detached) => SetDetached(new[] { kind }, detached, null);
+
+    public void SetAllDetached(bool detached) =>
+        SetDetached(_cfg.Widgets.Where(w => w.Enabled).Select(w => w.Kind).ToList(), detached, null);
+
+    /// <summary>
+    /// Stacca o riattacca widget della dashboard. Un widget staccato per la prima volta va nel punto
+    /// indicato (doppio clic) oppure accanto all'overlay, a cascata se sono più di uno.
+    /// </summary>
+    private void SetDetached(IReadOnlyCollection<WidgetKind> kinds, bool detached, Point? at)
+    {
+        var origin = _overlay?.ModuleOrigin() ?? new Point(100, 100);
+        int placed = 0;
+        bool changed = false;
+        foreach (var kind in kinds)
+        {
+            var w = _cfg.Widgets.FirstOrDefault(x => x.Kind == kind);
+            if (w == null || w.Detached == detached) continue;
+            w.Detached = detached;
+            changed = true;
+            if (!detached) continue;
+            if (at is Point p) { w.Left = Math.Round(p.X, 1); w.Top = Math.Round(p.Y, 1); }
+            else if (w.Left == null || w.Top == null)
+            {
+                w.Left = origin.X + placed * 28;
+                w.Top = origin.Y + placed * 44;
+                placed++;
+            }
+        }
+        if (!changed) return;
+        // I moduli separati esistono solo nel layout Dashboard.
+        if (detached && _cfg.Layout != HudLayout.Dashboard) _cfg.Layout = HudLayout.Dashboard;
+        SettingsStore.Save(_cfg);
+        _overlay?.ApplySettings(_cfg);
+        Tick();
+        LiveChanged?.Invoke();
+    }
+
+    /// <summary>Zoom del singolo modulo separato (moltiplica lo zoom generale).</summary>
+    public void SetWidgetScale(WidgetKind kind, double scale)
+    {
+        var w = _cfg.Widgets.FirstOrDefault(x => x.Kind == kind);
+        if (w == null) return;
+        scale = Math.Round(Math.Clamp(scale, HudSettings.MinScale, HudSettings.MaxScale) / HudSettings.ScaleStep) * HudSettings.ScaleStep;
+        if (Math.Abs(scale - w.Scale) < 0.001) return;
+        w.Scale = scale;
+        _overlay?.UpdateModules(_cfg);
+        SaveSoon();
+        LiveChanged?.Invoke();
+    }
+
+    public double CurrentOpacity => _cfg.OverlayOpacity;
+    public double CurrentBackgroundOpacity => _cfg.Theme.BackgroundOpacity;
+
+    private readonly Stopwatch _opacityRepeat = Stopwatch.StartNew();
+
+    /// <summary>
+    /// Hotkey dell'opacità con ripetizione: tenendo premuto Windows la richiama ~30 volte al secondo,
+    /// troppo veloce. Si limita a un passo ogni 70 ms (≈ da 10% a 100% in poco più di un secondo).
+    /// </summary>
+    private void OpacityHotkey(int direction)
+    {
+        if (_opacityRepeat.ElapsedMilliseconds < 70) return;
+        _opacityRepeat.Restart();
+        if (_overlay is { IsVisible: false }) { _overlay.Show(); Tick(); }
+        PreviewOpacity(_cfg.OverlayOpacity + direction * HudSettings.OpacityStep);
+    }
+
+    private DispatcherTimer? _saveTimer;
+
+    /// <summary>Salva config.json poco dopo l'ultima modifica (uno slider trascinato ne fa decine).</summary>
+    private void SaveSoon()
+    {
+        if (_saveTimer == null)
+        {
+            _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SettingsStore.Save(_cfg); };
+        }
+        _saveTimer.Stop();
+        _saveTimer.Start();
     }
 
     private void CycleLayout() => SetLayout((HudLayout)(((int)_cfg.Layout + 1) % Enum.GetValues<HudLayout>().Length));

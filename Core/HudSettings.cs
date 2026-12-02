@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Telemetra.Core;
 
 /// <summary>Layout dell'overlay.</summary>
@@ -47,7 +49,63 @@ public sealed class WidgetConfig
     /// <summary>Parti nascoste del widget (es. "temp", "load", "power" per Andamento; "bar" per Ventole).</summary>
     public List<string> Hidden { get; set; } = new();
 
+    /// <summary>Modulo separato: finestra propria, trascinabile in qualsiasi punto dello schermo.</summary>
+    public bool Detached { get; set; }
+    /// <summary>Posizione del modulo separato (DIP). Null = non ancora piazzato.</summary>
+    public double? Left { get; set; }
+    public double? Top { get; set; }
+    /// <summary>Zoom del modulo separato, moltiplicato per lo zoom generale.</summary>
+    public double Scale { get; set; } = 1.0;
+    /// <summary>Colori del widget: i campi vuoti usano quelli del tema.</summary>
+    public WidgetColors Colors { get; set; } = new();
+
     public bool Shows(string part) => !Hidden.Contains(part, StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>Colori personalizzati di un widget. Null = colore del tema.</summary>
+public sealed class WidgetColors
+{
+    /// <summary>Titolo e valori principali (es. il numero degli FPS).</summary>
+    public string? Accent { get; set; }
+    /// <summary>Valori (numeri).</summary>
+    public string? Text { get; set; }
+    /// <summary>Etichette e testo secondario.</summary>
+    public string? Dim { get; set; }
+    /// <summary>Sfondo del modulo e relativa opacità.</summary>
+    public string? Card { get; set; }
+    public double? CardOpacity { get; set; }
+    public string? Cpu { get; set; }
+    public string? Gpu { get; set; }
+    public string? Fan { get; set; }
+    public string? Graph { get; set; }
+
+    [JsonIgnore]
+    public bool IsEmpty => Accent == null && Text == null && Dim == null && Card == null && CardOpacity == null
+                           && Cpu == null && Gpu == null && Fan == null && Graph == null;
+
+    /// <summary>Applica le sostituzioni a una copia del tema.</summary>
+    public ThemeSettings Over(ThemeSettings t)
+    {
+        var m = t.Copy();
+        if (Accent != null) m.Accent = Accent;
+        if (Text != null) m.Text = Text;
+        if (Dim != null) m.Dim = Dim;
+        if (Card != null) m.Card = Card;
+        if (CardOpacity != null) m.CardOpacity = CardOpacity.Value;
+        if (Cpu != null) m.Cpu = Cpu;
+        if (Gpu != null) m.Gpu = Gpu;
+        if (Fan != null) m.Fan = Fan;
+        if (Graph != null) m.Graph = Graph;
+        return m;
+    }
+
+    public void Normalize()
+    {
+        static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        Accent = Clean(Accent); Text = Clean(Text); Dim = Clean(Dim); Card = Clean(Card);
+        Cpu = Clean(Cpu); Gpu = Clean(Gpu); Fan = Clean(Fan); Graph = Clean(Graph);
+        if (CardOpacity is double o) CardOpacity = Math.Clamp(o, 0, 1);
+    }
 }
 
 /// <summary>Sensore LibreHardwareMonitor scelto dall'utente da mostrare nell'overlay.</summary>
@@ -114,6 +172,9 @@ public sealed class HotkeyBindings
     public string CycleLayout { get; set; } = "Ctrl+F10";
     public string ZoomIn { get; set; } = "Ctrl+Alt+OemPlus";
     public string ZoomOut { get; set; } = "Ctrl+Alt+OemMinus";
+    /// <summary>Opacità dell'overlay: tenendo premuto cambia in modo graduale.</summary>
+    public string OpacityUp { get; set; } = "Ctrl+Alt+PageUp";
+    public string OpacityDown { get; set; } = "Ctrl+Alt+PageDown";
 }
 
 /// <summary>Tema grafico. Colori in #RRGGBB o #AARRGGBB.</summary>
@@ -142,6 +203,8 @@ public sealed class ThemeSettings
     public double FontSize { get; set; } = 12.5;
     public double BackgroundOpacity { get; set; } = 0.82;
     public double CornerRadius { get; set; } = 10;
+
+    public ThemeSettings Copy() => (ThemeSettings)MemberwiseClone();
 }
 
 /// <summary>Curve personalizzate delle ventole (notebook ASUS con firmware ATK).</summary>
@@ -206,6 +269,8 @@ public sealed class HudSettings
     public bool OpenSettingsOnStartup { get; set; } = false;
 
     public const double MinScale = 0.5, MaxScale = 2.5, ScaleStep = 0.05;
+    /// <summary>Opacità minima dell'overlay (sotto il 10% sarebbe invisibile) e passo di hotkey / rotellina.</summary>
+    public const double MinOpacity = 0.1, OpacityStep = 0.05;
 
     /// <summary>Finestra mobile (s) su cui calcolare FPS medi, 1% e 0.1% low.</summary>
     public int StatsWindowSeconds { get; set; } = 30;
@@ -255,7 +320,7 @@ public sealed class HudSettings
         StatsWindowSeconds = Math.Clamp(StatsWindowSeconds, 2, 600);
         GraphSamples = Math.Clamp(GraphSamples, 30, 2000);
         Scale = Math.Clamp(Scale, MinScale, MaxScale);
-        OverlayOpacity = Math.Clamp(OverlayOpacity, 0.1, 1.0);
+        OverlayOpacity = Math.Clamp(OverlayOpacity, MinOpacity, 1.0);
         Metrics ??= new();
         Thresholds ??= new();
         Hotkeys ??= new();
@@ -290,7 +355,16 @@ public sealed class HudSettings
         Theme.CornerRadius = Math.Clamp(Theme.CornerRadius, 0, 30);
         Theme.CardOpacity = Math.Clamp(Theme.CardOpacity, 0, 1);
         Theme.Cpu ??= "#58A6FF"; Theme.Gpu ??= "#7EE787"; Theme.Fan ??= "#58A6FF"; Theme.Card ??= "#E6EDF3";
-        foreach (var w in Widgets) { w.Hidden ??= new(); if (!Enum.IsDefined(w.Style)) w.Style = WidgetStyle.Graphic; }
+        foreach (var w in Widgets)
+        {
+            w.Hidden ??= new();
+            if (!Enum.IsDefined(w.Style)) w.Style = WidgetStyle.Graphic;
+            w.Scale = double.IsFinite(w.Scale) ? Math.Clamp(w.Scale, MinScale, MaxScale) : 1.0;
+            if (w.Left is double l && !double.IsFinite(l)) w.Left = null;
+            if (w.Top is double t && !double.IsFinite(t)) w.Top = null;
+            w.Colors ??= new();
+            w.Colors.Normalize();
+        }
         FanCurves.Software ??= new();
         FanCurves.Software = FanCurves.Software
             .Where(s => s != null && !string.IsNullOrWhiteSpace(s.ControlId) && s.Curve?.Temps?.Length == 8 && s.Curve.Percents?.Length == 8)

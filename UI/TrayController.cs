@@ -32,8 +32,20 @@ public interface IOverlayLive
     HudCorner CurrentCorner { get; }
     (double Left, double Top) CustomPosition { get; }
     void PreviewScale(double scale);
+    /// <summary>Opacità dell'intero overlay (0,1-1), applicata e salvata subito.</summary>
+    double CurrentOpacity { get; }
+    void PreviewOpacity(double opacity);
+    /// <summary>Opacità del solo sfondo (0-1): il testo resta pieno.</summary>
+    double CurrentBackgroundOpacity { get; }
+    void PreviewBackgroundOpacity(double opacity);
+    /// <summary>Widget della config in uso (stato dal vivo: moduli separati, posizioni, zoom).</summary>
+    IReadOnlyList<WidgetConfig> CurrentWidgets { get; }
+    HudLayout CurrentLayout { get; }
+    void SetWidgetDetached(WidgetKind kind, bool detached);
+    void SetAllDetached(bool detached);
+    void SetWidgetScale(WidgetKind kind, double scale);
     void ToggleDragMode();
-    /// <summary>Zoom o posizione cambiati (rotellina, trascinamento, hotkey...).</summary>
+    /// <summary>Zoom, opacità o posizione cambiati (rotellina, trascinamento, hotkey...).</summary>
     event Action? LiveChanged;
 }
 

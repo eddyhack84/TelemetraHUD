@@ -75,6 +75,11 @@ public sealed class SettingsWindow : Window
     // Controlli sincronizzati con le modifiche dal vivo (rotellina, trascinamento, hotkey).
     private Slider? _zoomSlider;
     private TextBlock? _zoomLabel;
+    private ComboBox? _layoutCombo;
+    private readonly HashSet<WidgetKind> _colorsOpen = new();
+    private readonly Dictionary<WidgetKind, (Slider Slider, TextBlock Label)> _moduleZoom = new();
+    private Slider? _opacitySlider, _bgOpacitySlider;
+    private TextBlock? _opacityLabel, _bgOpacityLabel;
     private Button? _dragButton;
     private ComboBox? _cornerCombo;
     private bool _syncing;
@@ -130,7 +135,7 @@ public sealed class SettingsWindow : Window
         BuildPlacementSection();
 
         Section("Generale");
-        AddCombo("Layout", new[]
+        _layoutCombo = AddCombo("Layout", new[]
         {
             ("Compatto verticale", HudLayout.Compact),
             ("Barra orizzontale (stile MangoHud)", HudLayout.Horizontal),
@@ -146,8 +151,7 @@ public sealed class SettingsWindow : Window
         AddCheckRow("Mostra overlay all'avvio", () => _c.StartVisible, v => _c.StartVisible = v);
 
         Section("Aspetto");
-        AddSlider("Opacità sfondo", 0, 1, 0.02, () => _c.Theme.BackgroundOpacity, v => _c.Theme.BackgroundOpacity = v, "0.00");
-        AddSlider("Opacità globale", 0.2, 1, 0.02, () => _c.OverlayOpacity, v => _c.OverlayOpacity = v, "0.00");
+        _body.Children.Add(Note("L'opacità si regola in cima, nella sezione \"Posizione, zoom e opacità\"."));
         AddSlider("Dimensione font", 9, 24, 0.5, () => _c.Theme.FontSize, v => _c.Theme.FontSize = v, "0.0");
         AddSlider("Raggio angoli", 0, 20, 1, () => _c.Theme.CornerRadius, v => _c.Theme.CornerRadius = v);
         AddText("Font (monospazio)", () => _c.Theme.FontFamily, v => _c.Theme.FontFamily = v,
@@ -166,8 +170,19 @@ public sealed class SettingsWindow : Window
         _body.Children.Add(Note("¹ visibile solo nel layout Dettagliato (e nella Dashboard). " +
                                 "Le stesse scelte valgono anche per i widget della Dashboard."));
 
-        Section("Dashboard grafica");
-        _body.Children.Add(Note("Spunta i widget da mostrare e usa ▲ ▼ per cambiarne l'ordine."));
+        Section("Dashboard grafica e moduli");
+        _body.Children.Add(Note("Spunta i widget da mostrare e usa ▲ ▼ per cambiarne l'ordine. " +
+                                "\"Modulo separato\" stacca il widget dalla colonna: diventa un riquadro a sé da " +
+                                "mettere dove vuoi sullo schermo. \"Colori…\" cambia i colori del solo widget."));
+        _body.Children.Add(Note("Per spostare i moduli premi F11 (o \"Sposta overlay\" in alto) e trascinali. In modalità " +
+                                "spostamento: doppio clic su un widget della colonna per staccarlo lì, doppio clic su un " +
+                                "modulo per riattaccarlo, rotellina sopra un modulo per il suo zoom."));
+        var moduleButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 6) };
+        var split = MakeButton("Separa tutti i widget", false, () => _live.SetAllDetached(true));
+        split.Margin = new Thickness(0);
+        moduleButtons.Children.Add(split);
+        moduleButtons.Children.Add(MakeButton("Riunisci tutti nella colonna", false, () => _live.SetAllDetached(false)));
+        _body.Children.Add(moduleButtons);
         _body.Children.Add(_widgetList);
         RenderWidgetList();
         AddCheckRow("Animazioni (ventole che girano, indicatori che scorrono)", () => _c.Animations, v => _c.Animations = v);
@@ -254,6 +269,8 @@ public sealed class SettingsWindow : Window
         AddHotkey("Cambia layout", () => _c.Hotkeys.CycleLayout, v => _c.Hotkeys.CycleLayout = v);
         AddHotkey("Zoom +", () => _c.Hotkeys.ZoomIn, v => _c.Hotkeys.ZoomIn = v);
         AddHotkey("Zoom −", () => _c.Hotkeys.ZoomOut, v => _c.Hotkeys.ZoomOut = v);
+        AddHotkey("Opacità + (tieni premuto)", () => _c.Hotkeys.OpacityUp, v => _c.Hotkeys.OpacityUp = v);
+        AddHotkey("Opacità − (tieni premuto)", () => _c.Hotkeys.OpacityDown, v => _c.Hotkeys.OpacityDown = v);
 
         Section("Avanzate");
         _body.Children.Add(Note(
@@ -304,8 +321,8 @@ public sealed class SettingsWindow : Window
 
     private void BuildPlacementSection()
     {
-        Section("Posizione e zoom");
-        _body.Children.Add(Note("Zoom e spostamento si vedono e si salvano subito sull'overlay; ancoraggio e margini con \"Applica\"."));
+        Section("Posizione, zoom e opacità");
+        _body.Children.Add(Note("Zoom, opacità e spostamento si vedono e si salvano subito sull'overlay; ancoraggio e margini con \"Applica\"."));
 
         // Zoom: slider + pulsanti, applicato e salvato all'istante sull'overlay.
         _zoomLabel = new TextBlock { Width = 56, TextAlignment = TextAlignment.Right, Foreground = FgBrush, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
@@ -340,6 +357,16 @@ public sealed class SettingsWindow : Window
         zoomRow.Children.Add(_zoomLabel);
         zoomRow.Children.Add(_zoomSlider);
         Row("Zoom informazioni", zoomRow);
+
+        // Opacità: slider continuo (passo 1%) + pulsanti da 5%, con dissolvenza sull'overlay.
+        (_opacitySlider, _opacityLabel) = LiveSlider("Opacità overlay", HudSettings.MinOpacity, 1.0,
+            () => _live.CurrentOpacity, v => { _c.OverlayOpacity = v; _live.PreviewOpacity(v); },
+            "Tutto l'overlay, testo compreso. Utile per vedere il gioco attraverso l'HUD.");
+        (_bgOpacitySlider, _bgOpacityLabel) = LiveSlider("Opacità sfondo", 0.0, 1.0,
+            () => _live.CurrentBackgroundOpacity, v => { _c.Theme.BackgroundOpacity = v; _live.PreviewBackgroundOpacity(v); },
+            "Solo il riquadro scuro dietro ai valori: il testo resta pieno. 0% = solo testo sul gioco.");
+        _body.Children.Add(Note("Durante il gioco: Ctrl+Alt+PagSu / Ctrl+Alt+PagGiù (tieni premuto per un cambio graduale). " +
+                                "Con l'overlay sbloccato (F11): Shift+rotellina per l'opacità, Ctrl+rotellina per lo sfondo."));
 
         // Spostamento libero con il mouse.
         _dragButton = MakeButton("", false, () => _live.ToggleDragMode());
@@ -379,6 +406,36 @@ public sealed class SettingsWindow : Window
             (_c.CustomLeft, _c.CustomTop) = _live.CustomPosition;
             if (_zoomSlider != null) _zoomSlider.Value = _live.CurrentScale;
             if (_zoomLabel != null) _zoomLabel.Text = $"{_live.CurrentScale * 100:0}%";
+            _c.OverlayOpacity = _live.CurrentOpacity;
+            _c.Theme.BackgroundOpacity = _live.CurrentBackgroundOpacity;
+            if (_opacitySlider != null) _opacitySlider.Value = _live.CurrentOpacity;
+            if (_opacityLabel != null) _opacityLabel.Text = Percent(_live.CurrentOpacity);
+            if (_bgOpacitySlider != null) _bgOpacitySlider.Value = _live.CurrentBackgroundOpacity;
+            if (_bgOpacityLabel != null) _bgOpacityLabel.Text = Percent(_live.CurrentBackgroundOpacity);
+
+            // Moduli separati: stato, posizione e zoom cambiano dal vivo (doppio clic, trascinamento, rotellina).
+            bool detachChanged = false;
+            foreach (var lw in _live.CurrentWidgets)
+            {
+                var cw = _c.Widgets.FirstOrDefault(x => x.Kind == lw.Kind);
+                if (cw == null) continue;
+                if (cw.Detached != lw.Detached) { cw.Detached = lw.Detached; detachChanged = true; }
+                cw.Left = lw.Left;
+                cw.Top = lw.Top;
+                cw.Scale = lw.Scale;
+                if (_moduleZoom.TryGetValue(lw.Kind, out var z))
+                {
+                    z.Slider.Value = lw.Scale;
+                    z.Label.Text = Percent(lw.Scale);
+                }
+            }
+            // Staccare un widget passa alla Dashboard: la copia locale deve seguirla.
+            if (_live.CurrentLayout == HudLayout.Dashboard && _c.Layout != HudLayout.Dashboard && _c.Widgets.Any(x => x.Detached))
+            {
+                _c.Layout = HudLayout.Dashboard;
+                if (_layoutCombo != null) _layoutCombo.SelectedIndex = (int)HudLayout.Dashboard;
+            }
+            if (detachChanged && _widgetList.Children.Count > 0) RenderWidgetList();
             if (_cornerCombo != null) _cornerCombo.SelectedIndex = (int)_c.Corner;
             if (_dragButton != null)
             {
@@ -392,11 +449,63 @@ public sealed class SettingsWindow : Window
         }
     }
 
+    private static string Percent(double v) => $"{v * 100:0}%";
+
+    /// <summary>
+    /// Riga con slider in percentuale (passo 1%) e pulsanti − / + da 5%, applicata subito sull'overlay.
+    /// </summary>
+    private (Slider, TextBlock) LiveSlider(string label, double min, double max, Func<double> get, Action<double> preview, string tooltip)
+    {
+        var value = new TextBlock { Width = 56, TextAlignment = TextAlignment.Right, Foreground = FgBrush, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var slider = new Slider
+        {
+            Minimum = min,
+            Maximum = max,
+            TickFrequency = 0.01,
+            IsSnapToTickEnabled = true,
+            SmallChange = 0.01,
+            LargeChange = HudSettings.OpacityStep,
+            Value = Math.Clamp(get(), min, max),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        value.Text = Percent(slider.Value);
+        slider.ValueChanged += (_, e) =>
+        {
+            value.Text = Percent(e.NewValue);
+            if (!_syncing) preview(Math.Round(e.NewValue, 2));
+        };
+
+        void Step(double delta)
+        {
+            // Allinea al multiplo di 5% più vicino nella direzione scelta (es. 37% → 40% / 35%).
+            double steps = get() / HudSettings.OpacityStep;
+            double target = (delta > 0 ? Math.Floor(steps + 1e-6) + 1 : Math.Ceiling(steps - 1e-6) - 1) * HudSettings.OpacityStep;
+            slider.Value = Math.Clamp(target, min, max);
+        }
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0) };
+        buttons.Children.Add(SmallButton("−", true, () => Step(-1)));
+        buttons.Children.Add(SmallButton("+", true, () => Step(+1)));
+        var full = SmallButton("100%", true, () => slider.Value = max);
+        full.Width = 46;
+        buttons.Children.Add(full);
+
+        var row = new DockPanel();
+        DockPanel.SetDock(buttons, Dock.Right);
+        DockPanel.SetDock(value, Dock.Right);
+        row.Children.Add(buttons);
+        row.Children.Add(value);
+        row.Children.Add(slider);
+        Row(label, row, tooltip);
+        return (slider, value);
+    }
+
     // ------------------------------------------------------------------ widget e sensori
 
     private void RenderWidgetList()
     {
         _widgetList.Children.Clear();
+        _moduleZoom.Clear();
         for (int i = 0; i < _c.Widgets.Count; i++)
         {
             int index = i;
@@ -433,11 +542,185 @@ public sealed class SettingsWindow : Window
                     w.Hidden.RemoveAll(h => h.Equals(part, StringComparison.OrdinalIgnoreCase));
                     if (!v) w.Hidden.Add(part);
                 }));
+            // Modulo separato (dal vivo) e pannello colori del widget.
+            var detach = PartCheck("modulo separato", () => w.Detached, v =>
+            {
+                w.Detached = v;
+                if (!_syncing) _live.SetWidgetDetached(w.Kind, v);
+            });
+            detach.FontWeight = FontWeights.SemiBold;
+            detach.ToolTip = "Il widget esce dalla colonna e diventa un riquadro da trascinare dove vuoi (F11).";
+            opts.Children.Add(detach);
+
+            var colorsPanel = new StackPanel
+            {
+                Margin = new Thickness(20, 2, 0, 8),
+                Visibility = _colorsOpen.Contains(w.Kind) ? Visibility.Visible : Visibility.Collapsed,
+            };
+            var colorsButton = new ToggleButton
+            {
+                Content = w.Colors.IsEmpty ? "Colori…" : "Colori… ●",
+                IsChecked = _colorsOpen.Contains(w.Kind),
+                Padding = new Thickness(8, 1, 8, 1),
+                Margin = new Thickness(0, 2, 0, 2),
+                ToolTip = "Colori di questo widget (● = personalizzati)",
+            };
+            colorsButton.Checked += (_, _) => { _colorsOpen.Add(w.Kind); colorsPanel.Visibility = Visibility.Visible; };
+            colorsButton.Unchecked += (_, _) => { _colorsOpen.Remove(w.Kind); colorsPanel.Visibility = Visibility.Collapsed; };
+            opts.Children.Add(colorsButton);
             text.Children.Add(opts);
+            BuildWidgetColors(colorsPanel, w, () => colorsButton.Content = w.Colors.IsEmpty ? "Colori…" : "Colori… ●");
+            text.Children.Add(colorsPanel);
 
             row.Children.Add(text);
             _widgetList.Children.Add(row);
         }
+    }
+
+    /// <summary>Colori che contano per ogni tipo di widget, oltre a titolo, valori, etichette e sfondo.</summary>
+    private static (string Label, Func<WidgetColors, string?> Get, Action<WidgetColors, string?> Set, Func<ThemeSettings, string> Theme)[] ExtraColors(WidgetKind k)
+    {
+        var cpu = ("Colore CPU", (Func<WidgetColors, string?>)(c => c.Cpu), (Action<WidgetColors, string?>)((c, v) => c.Cpu = v), (Func<ThemeSettings, string>)(t => t.Cpu));
+        var gpu = ("Colore GPU", (Func<WidgetColors, string?>)(c => c.Gpu), (Action<WidgetColors, string?>)((c, v) => c.Gpu = v), (Func<ThemeSettings, string>)(t => t.Gpu));
+        var fan = ("Ventole", (Func<WidgetColors, string?>)(c => c.Fan), (Action<WidgetColors, string?>)((c, v) => c.Fan = v), (Func<ThemeSettings, string>)(t => t.Fan));
+        var graph = ("Grafico frametime", (Func<WidgetColors, string?>)(c => c.Graph), (Action<WidgetColors, string?>)((c, v) => c.Graph = v), (Func<ThemeSettings, string>)(t => t.Graph));
+        return k switch
+        {
+            WidgetKind.Fps => new[] { graph },
+            WidgetKind.CpuGauges => new[] { cpu },
+            WidgetKind.GpuGauges => new[] { gpu },
+            WidgetKind.Fans => new[] { fan },
+            WidgetKind.History => new[] { cpu, gpu },
+            _ => Array.Empty<(string, Func<WidgetColors, string?>, Action<WidgetColors, string?>, Func<ThemeSettings, string>)>(),
+        };
+    }
+
+    private void BuildWidgetColors(StackPanel panel, WidgetConfig w, Action changed)
+    {
+        panel.Children.Clear();
+        var c = w.Colors;
+        panel.Children.Add(Note("Campo vuoto = colore del tema. Premi \"Applica\" per vedere il risultato."));
+        ColorOverride(panel, "Titolo e valore principale", () => c.Accent, v => { c.Accent = v; changed(); }, () => _c.Theme.Accent);
+        ColorOverride(panel, "Valori (numeri)", () => c.Text, v => { c.Text = v; changed(); }, () => _c.Theme.Text);
+        ColorOverride(panel, "Etichette", () => c.Dim, v => { c.Dim = v; changed(); }, () => _c.Theme.Dim);
+        foreach (var (label, get, set, theme) in ExtraColors(w.Kind))
+            ColorOverride(panel, label, () => get(c), v => { set(c, v); changed(); }, () => theme(_c.Theme));
+        ColorOverride(panel, "Sfondo del riquadro", () => c.Card, v => { c.Card = v; changed(); }, () => _c.Theme.Card);
+
+        // Opacità dello sfondo del riquadro: casella "usa il tema" + slider.
+        var opacityRow = new DockPanel();
+        var value = new TextBlock { Width = 44, TextAlignment = TextAlignment.Right, Foreground = SubBrush, VerticalAlignment = VerticalAlignment.Center };
+        var slider = new Slider
+        {
+            Minimum = 0, Maximum = 1, TickFrequency = 0.01, IsSnapToTickEnabled = true,
+            Value = c.CardOpacity ?? _c.Theme.CardOpacity, VerticalAlignment = VerticalAlignment.Center,
+            IsEnabled = c.CardOpacity.HasValue,
+        };
+        var own = new CheckBox { Content = "personalizzata", IsChecked = c.CardOpacity.HasValue, Foreground = FgBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        value.Text = Percent(slider.Value);
+        slider.ValueChanged += (_, e) => { value.Text = Percent(e.NewValue); if (own.IsChecked == true) { c.CardOpacity = Math.Round(e.NewValue, 2); changed(); } };
+        own.Checked += (_, _) => { slider.IsEnabled = true; c.CardOpacity = Math.Round(slider.Value, 2); changed(); };
+        own.Unchecked += (_, _) => { slider.IsEnabled = false; c.CardOpacity = null; slider.Value = _c.Theme.CardOpacity; changed(); };
+        DockPanel.SetDock(own, Dock.Left);
+        DockPanel.SetDock(value, Dock.Right);
+        opacityRow.Children.Add(own);
+        opacityRow.Children.Add(value);
+        opacityRow.Children.Add(slider);
+        Row("Opacità sfondo riquadro", opacityRow, null, panel);
+
+        // Zoom del modulo separato (dal vivo).
+        var zoomValue = new TextBlock { Width = 44, TextAlignment = TextAlignment.Right, Foreground = FgBrush, VerticalAlignment = VerticalAlignment.Center };
+        var zoom = new Slider
+        {
+            Minimum = HudSettings.MinScale, Maximum = HudSettings.MaxScale, TickFrequency = HudSettings.ScaleStep,
+            IsSnapToTickEnabled = true, Value = w.Scale, VerticalAlignment = VerticalAlignment.Center,
+        };
+        zoomValue.Text = Percent(w.Scale);
+        zoom.ValueChanged += (_, e) =>
+        {
+            zoomValue.Text = Percent(e.NewValue);
+            if (_syncing) return;
+            w.Scale = e.NewValue;
+            _live.SetWidgetScale(w.Kind, e.NewValue);
+        };
+        _moduleZoom[w.Kind] = (zoom, zoomValue);
+        var zoomRow = new DockPanel();
+        DockPanel.SetDock(zoomValue, Dock.Right);
+        zoomRow.Children.Add(zoomValue);
+        zoomRow.Children.Add(zoom);
+        Row("Zoom del modulo separato", zoomRow, "Vale quando il widget è un modulo separato; si somma allo zoom generale.", panel);
+
+        var reset = MakeButton("Usa i colori del tema", false, () =>
+        {
+            w.Colors = new WidgetColors();
+            changed();
+            BuildWidgetColors(panel, w, changed);
+        });
+        reset.HorizontalAlignment = HorizontalAlignment.Left;
+        reset.Margin = new Thickness(0, 4, 0, 0);
+        panel.Children.Add(reset);
+    }
+
+    /// <summary>Campo colore facoltativo: vuoto = colore del tema (mostrato nel quadratino).</summary>
+    private void ColorOverride(Panel panel, string label, Func<string?> get, Action<string?> set, Func<string> theme)
+    {
+        var swatch = new Border
+        {
+            Width = 22, Height = 22, CornerRadius = new CornerRadius(4),
+            BorderBrush = LineBrush, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 8, 0),
+            Cursor = Cursors.Hand, ToolTip = "Clicca per scegliere il colore",
+        };
+        var tb = MakeTextBox();
+        tb.Width = 110;
+        tb.Text = get() ?? "";
+        var hint = new TextBlock { Foreground = SubBrush, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+
+        void Refresh()
+        {
+            string text = tb.Text.Trim();
+            if (text.Length == 0)
+            {
+                swatch.Background = new SolidColorBrush(HudPalette.ParseColor(theme(), Colors.Gray));
+                swatch.Opacity = 0.55;
+                hint.Text = "tema";
+                tb.BorderBrush = LineBrush;
+                set(null);
+                return;
+            }
+            try
+            {
+                if (ColorConverter.ConvertFromString(text) is Color col)
+                {
+                    swatch.Background = new SolidColorBrush(col);
+                    swatch.Opacity = 1;
+                    hint.Text = "";
+                    tb.BorderBrush = LineBrush;
+                    set(text);
+                    return;
+                }
+            }
+            catch (Exception) { /* colore incompleto mentre si scrive */ }
+            tb.BorderBrush = ErrorBrush;
+        }
+
+        tb.TextChanged += (_, _) => Refresh();
+        Refresh();
+        swatch.MouseLeftButtonUp += (_, _) =>
+        {
+            var current = HudPalette.ParseColor(tb.Text.Trim().Length > 0 ? tb.Text.Trim() : theme(), Colors.White);
+            using var dlg = new WF.ColorDialog { FullOpen = true, AnyColor = true, Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B) };
+            if (dlg.ShowDialog() == WF.DialogResult.OK)
+                tb.Text = $"#{dlg.Color.R:X2}{dlg.Color.G:X2}{dlg.Color.B:X2}";
+        };
+        var clear = SmallButton("↺", true, () => tb.Text = "");
+        clear.ToolTip = "Torna al colore del tema";
+
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(swatch);
+        sp.Children.Add(tb);
+        sp.Children.Add(clear);
+        sp.Children.Add(hint);
+        Row(label, sp, null, panel);
     }
 
     /// <summary>Parti di un widget che si possono nascondere singolarmente.</summary>
@@ -585,17 +868,17 @@ public sealed class SettingsWindow : Window
         Margin = new Thickness(0, 4, 0, 4),
     };
 
-    private void Row(string label, UIElement control, string? tooltip = null)
+    private void Row(string label, UIElement control, string? tooltip = null, Panel? target = null)
     {
         var g = new Grid { Margin = new Thickness(0, 3, 0, 3) };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(target == null ? 230 : 190) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var tb = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         if (tooltip != null) { tb.ToolTip = tooltip; tb.Text += "  ⓘ"; }
         g.Children.Add(tb);
         Grid.SetColumn(control, 1);
         g.Children.Add(control);
-        _body.Children.Add(g);
+        (target ?? _body).Children.Add(g);
     }
 
     private void AddSlider(string label, double min, double max, double step, Func<double> get, Action<double> set, string format = "0")

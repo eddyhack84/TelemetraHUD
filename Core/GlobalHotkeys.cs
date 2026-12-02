@@ -27,12 +27,15 @@ public sealed class GlobalHotkeys : IDisposable
         _source.AddHook(WndProc);
     }
 
-    /// <summary>Registra una combinazione tipo "Ctrl+Shift+F10". False se non valida o già in uso da un'altra app.</summary>
-    public bool Register(string gesture, Action action)
+    /// <summary>
+    /// Registra una combinazione tipo "Ctrl+Shift+F10". False se non valida o già in uso da un'altra app.
+    /// Con <paramref name="repeat"/> l'azione si ripete finché il tasto resta premuto (es. opacità graduale).
+    /// </summary>
+    public bool Register(string gesture, Action action, bool repeat = false)
     {
         if (!TryParse(gesture, out uint mods, out uint vk)) return false;
         int id = _nextId++;
-        if (!Win32.RegisterHotKey(_source.Handle, id, mods | Win32.MOD_NOREPEAT, vk)) return false;
+        if (!Win32.RegisterHotKey(_source.Handle, id, mods | (repeat ? 0 : Win32.MOD_NOREPEAT), vk)) return false;
         _actions[id] = action;
         return true;
     }

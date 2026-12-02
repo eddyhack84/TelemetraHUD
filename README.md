@@ -153,6 +153,8 @@ schtasks /Create /TN "TelemetraHUD" /SC ONLOGON /RL HIGHEST /TR "\"C:\TelemetraH
 | Sblocca trascinamento col mouse (la posizione viene salvata all'uscita) | `F11` |
 | Azzera statistiche FPS (inizio benchmark) | `Ctrl+F9` |
 | Cambia layout (compatto → orizzontale → dettagliato → dashboard) | `Ctrl+F10` |
+| Zoom + / − | `Ctrl+Alt+più` / `Ctrl+Alt+meno` |
+| Opacità + / − (tieni premuto per un cambio graduale) | `Ctrl+Alt+PagSu` / `Ctrl+Alt+PagGiù` |
 | Impostazioni | doppio clic sull'icona nella tray |
 
 Le preferenze si salvano in `config.json` accanto all'exe, oppure in `%APPDATA%\TelemetraHUD` se
@@ -184,12 +186,30 @@ Personalizzazione, tutta da **Impostazioni**:
 - **Animazioni**: si possono disattivare e regolare la fluidità (10-60 fps) e la durata dei grafici.
   Se la colonna non entra nello schermo, i widget passano in una seconda colonna.
 
-**Zoom e posizione** (Impostazioni → *Posizione e zoom*, in cima): lo slider dello zoom (50-250%)
-e i pulsanti − / + / 100% agiscono subito sull'overlay. "Sposta overlay con il mouse" lo sblocca:
-lo trascini dove vuoi e con la rotellina sopra l'overlay cambi lo zoom. La posizione si salva quando
+**Moduli separati.** Ogni widget della Dashboard può uscire dalla colonna e diventare un modulo a
+sé, da mettere in qualsiasi punto dello schermo (ad esempio le ventole in basso a destra e la GPU in
+alto). Si stacca con la spunta *modulo separato* nella lista dei widget, con *Separa tutti i widget*,
+oppure trascinando: premi `F11` e fai **doppio clic** sul widget nella colonna, che si stacca nel
+punto del clic. Sempre con `F11` attivo, ogni modulo si trascina da solo, la rotellina sopra un
+modulo ne cambia lo zoom e il doppio clic lo riporta nella colonna. Posizioni e zoom si salvano da
+soli. *Riunisci tutti nella colonna* rimette tutto com'era.
+
+**Colori per widget.** Il pulsante *Colori…* accanto a ogni widget apre i suoi colori: titolo e
+valore principale, valori, etichette, sfondo del riquadro con la sua opacità e, dove servono,
+colore CPU, GPU, ventole o grafico frametime. Un campo vuoto usa il colore del tema (↺ lo
+svuota), e *Usa i colori del tema* azzera tutto il widget. Il pallino in *Colori… ●* indica un
+widget con colori personalizzati.
+
+**Zoom, opacità e posizione** (Impostazioni → *Posizione, zoom e opacità*, in cima): gli slider di
+zoom (50-250%), **opacità overlay** (10-100%, testo compreso) e **opacità sfondo** (0-100%, solo il
+riquadro dietro ai valori) agiscono subito sull'overlay. Gli slider vanno a passi dell'1%, i pulsanti
+− / + a passi del 5%, e ogni cambio di opacità ha una breve dissolvenza. "Sposta overlay con il
+mouse" lo sblocca: lo trascini dove vuoi; sopra l'overlay la rotellina cambia lo zoom,
+`Shift`+rotellina l'opacità e `Ctrl`+rotellina l'opacità dello sfondo. La posizione si salva quando
 premi di nuovo il pulsante o chiudi la finestra. Con "Apri questa finestra all'avvio" le impostazioni
 compaiono a ogni avvio, così sistemi tutto prima di giocare. In gioco: `F11` per spostare,
-`Ctrl+Alt+più` / `Ctrl+Alt+meno` per lo zoom.
+`Ctrl+Alt+più` / `Ctrl+Alt+meno` per lo zoom, `Ctrl+Alt+PagSu` / `Ctrl+Alt+PagGiù` per l'opacità
+(tenendo premuto cambia in modo graduale, da 10% a 100% in poco più di un secondo).
 
 **Velocità delle ventole.** La ventola disegnata gira con un rapporto fisso rispetto a quella vera,
 indicato nel titolo del widget (es. "velocità reale ÷ 65" a 30 fps): il doppio degli RPM fa girare il
