@@ -1,0 +1,9 @@
+bin/
+obj/
+publish/
+*.user
+.vs/
+config.json
+*.zip
+*.tmp
+config.json.bak

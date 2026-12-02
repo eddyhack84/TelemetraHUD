@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Solo per NotifyIcon (System Tray) e selettore colore: WPF non ne ha uno nativo. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Telemetra</RootNamespace>
+    <AssemblyName>TelemetraHUD</AssemblyName>
+
+    <!-- Metadati del file: SignPath richiede nome prodotto e versione coerenti in ogni build firmata. -->
+    <Product>Telemetra HUD</Product>
+    <AssemblyTitle>Telemetra HUD</AssemblyTitle>
+    <Description>Overlay di monitoraggio hardware e FPS per Windows</Description>
+    <Copyright>Copyright © Telemetra HUD contributors</Copyright>
+    <Version>0.1.0</Version>
+    <!-- Build riproducibili: stessi sorgenti → stesso binario (richiesto dalla verifica di origine). -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- requireAdministrator: driver sensori (MSR/SMN/SuperIO) e sessione ETW real-time. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+
+    <!-- Footprint ridotto: niente GC concorrente (un thread in meno), PGO dinamico, solo risorse EN. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>embedded</DebugType>
+    <!-- WFAC010: per un'app WPF il DPI awareness va dichiarato nel manifest (l'avviso riguarda solo WinForms puro). -->
+    <NoWarn>$(NoWarn);CA1416;SYSLIB1054;WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Evita ambiguità WPF/WinForms (Application, Color, Point...): WinForms si usa solo tramite alias. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <!-- I progetti WPF escludono System.IO dagli using impliciti (conflitto con Shapes.Path): lo riaggiungiamo. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Versioni fissate (build riproducibili). Licenze: LibreHardwareMonitorLib MPL-2.0 (dipendenze
+         MPL-2.0, Apache-2.0, MIT), TraceEvent MIT. -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.30" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- TraceEvent aggiunge DLL native Microsoft non open source (msdia140 = simboli di debug,
+         KernelTraceControl = merge di trace kernel). Telemetra usa solo una sessione ETW real-time
+         sui provider Present, che non le richiede: si escludono, così il pacchetto è interamente OSS. -->
+    <None Remove="$(NuGetPackageRoot)microsoft.diagnostics.tracing.traceevent\**\native\**\*.dll" />
+  </ItemGroup>
+
+</Project>

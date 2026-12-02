@@ -1,0 +1,88 @@
+# Build verificabile su GitHub Actions e, se configurato, firma con SignPath (gratuita per OSS).
+#
+#  - Push di un tag "v1.2.3" → build → (firma) → release GitHub con lo zip.
+#  - Finché le variabili SIGNPATH_* non sono impostate il passo di firma viene saltato e la release
+#    esce NON firmata: serve anche per la prima pubblicazione, requisito di SignPath Foundation.
+#
+# Variabili del repository (Settings → Secrets and variables → Actions → Variables):
+#   SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG,
+#   SIGNPATH_ARTIFACT_CONFIGURATION_SLUG
+# Secret: SIGNPATH_API_TOKEN
+
+name: Build e release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Versione dal tag
+        shell: pwsh
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { $v = '0.0.0' }
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      # Cartella self-contained (nessun runtime da installare). Niente single-file: estrarrebbe DLL
+      # native in una cartella temporanea a ogni avvio, che Smart App Control potrebbe bloccare.
+      - name: Publish
+        run: >
+          dotnet publish TelemetraHUD.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishReadyToRun=true -p:Version=${{ env.VERSION }} -o out
+
+      - name: Upload build (non firmata)
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: TelemetraHUD-${{ env.VERSION }}-unsigned
+          path: out/
+          if-no-files-found: error
+
+      - name: Firma con SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          # La firma di una release richiede un'approvazione manuale su SignPath: un'ora di margine.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Prepara lo zip
+        shell: pwsh
+        run: |
+          $src = if (Test-Path signed) { 'signed' } else { 'out' }
+          Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES.md $src
+          $suffix = if (Test-Path signed) { '' } else { '-non-firmato' }
+          Compress-Archive -Path "$src/*" -DestinationPath "TelemetraHUD-${{ env.VERSION }}-win-x64$suffix.zip"
+          Get-ChildItem *.zip | Format-Table Name, Length
+
+      - name: Release GitHub
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: TelemetraHUD-*.zip
+          body: |
+            Overlay di monitoraggio hardware e FPS per Windows 10/11 (x64).
+            Estrai lo zip e avvia `TelemetraHUD.exe` (chiede i privilegi di amministratore).
+            Per temperature CPU e ventole della scheda madre installa anche PawnIO: `winget install namazso.PawnIO`.
+
+            Code signing policy: vedi README.

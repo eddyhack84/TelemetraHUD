@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Configurazione artefatto da incollare su SignPath (Project → Artifact configurations).
+  L'artefatto è lo zip creato da actions/upload-artifact con la cartella self-contained.
+  Si firmano solo i file del progetto: TelemetraHUD.exe (avvio) e TelemetraHUD.dll (codice dell'app).
+  Runtime .NET e librerie di terze parti restano come sono (Microsoft le firma già; le altre sono
+  componenti open source diffusi).
+  Le restrizioni sui metadati (nome prodotto) sono richieste da SignPath Foundation.
+  Verificare la sintassi con la documentazione SignPath prima di salvarla.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="TelemetraHUD.exe" product-name="Telemetra HUD">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="TelemetraHUD.dll" product-name="Telemetra HUD">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
